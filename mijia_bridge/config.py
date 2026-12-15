@@ -13,6 +13,8 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any, Optional
 
+from . import securestore
+
 APP_NAME = "MijiaApiApp"
 ENV_PREFIX = "MIJIA_APP_"
 
@@ -75,7 +77,9 @@ class ServerConfig:
         payload = asdict(self)
         payload["auth_path"] = str(self.auth_path)
         payload["data_dir"] = str(self.data_dir)
-        payload["api_key"] = self.api_key or ""
+        # Never persist the API key in clear text.  seal() is idempotent and
+        # keeps the Android Keystore token (enc:v1:) untouched.
+        payload["api_key"] = securestore.seal(self.api_key or "", self.data_dir)
         self.config_path.write_text(
             json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8"
         )
@@ -138,6 +142,13 @@ def load_config(
         types = _field_types()
         for name, value in raw.items():
             if name in types and value not in (None, ""):
+                # api_key in config.json is an encrypted token; decrypt it to
+                # plaintext so the rest of the app sees the real key. Legacy
+                # plaintext values pass through unseal() unchanged.
+                if name == "api_key":
+                    value = securestore.unseal(str(value), base_dir)
+                    if not value:
+                        continue  # undecryptable -> treat as no key
                 setattr(cfg, name, _coerce(value, types[name]))
 
     types = _field_types()

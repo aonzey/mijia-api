@@ -94,18 +94,32 @@ def _print_banner(config: ServerConfig) -> None:
 def cmd_serve(args: argparse.Namespace) -> None:
     config = _resolve(args)
     _print_banner(config)
-    app = create_app(config)
+
+    # Keep a handle to the live uvicorn.Server so the shutdown endpoint can
+    # stop it gracefully (Ctrl+C remains available as a local fallback).
+    server_holder: dict = {}
+
+    def _shutdown() -> None:
+        server = server_holder.get("server")
+        if server is not None:
+            server.should_exit = True
+
+    app = create_app(config, shutdown_hook=_shutdown)
     if not args.no_browser:
         from .service import open_browser
 
         open_browser(f"http://127.0.0.1:{config.port}/docs")
-    uvicorn.run(
+
+    server_config = uvicorn.Config(
         app,
         host=config.host,
         port=config.port,
         log_level=config.log_level.lower(),
         access_log=True,
     )
+    server = uvicorn.Server(server_config)
+    server_holder["server"] = server
+    server.run()
 
 
 def cmd_login(args: argparse.Namespace) -> None:

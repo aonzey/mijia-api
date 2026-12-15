@@ -338,15 +338,23 @@ API Key 是可选的访问密钥；设置后，除 `/docs`、`/health` 等公开
 **桌面 / 服务器：**
 
 ```bash
-# 命令行（最高优先级）
+# 命令行（最高优先级，仅运行时，不写盘）
 python -m mijia_bridge serve --api-key my-secret
 
-# 环境变量
+# 环境变量（仅运行时）
 MIJIA_APP_API_KEY=my-secret python -m mijia_bridge serve
 
-# 配置文件 <data_dir>/config.json
-{ "api_key": "my-secret" }
+# 保存到配置文件（会按平台加密，明文不落盘）
+python -m mijia_bridge config --save --api-key my-secret
 ```
+
+> **桌面端安全存储（按平台原生方式）**：API Key 写入 `config.json` 前会加密——
+> - **Windows**：DPAPI（`CryptProtectData`），密钥绑定当前 Windows 用户账户；
+> - **macOS**：登录钥匙串保存 256 位主密钥，AES-GCM 加密 Key；
+> - **Linux**：libsecret（`secret-tool`）保存主密钥，AES-GCM 加密 Key；
+> - 若系统密钥环不可用，自动回退到数据目录内权限为 `0600` 的主密钥文件 + AES-GCM。
+>
+> 文件中只保存带前缀的密文（如 `dpapi:v1:` / `kc:v1:` / `sk:v1:` / `aes:v1:`），运行时解密到内存。旧版明文配置在首次保存时自动加密迁移。`MIJIA_APP_SECURE_BACKEND=file` 可强制回退后端。
 
 **调用时如何携带：**
 
@@ -370,6 +378,19 @@ Header value: my-secret
 ```
 
 `/api/v1/system/shutdown` 比较特殊：**即使其它接口没有启用 API Key，这个接口也强制要求已设置并携带 API Key**，防止局域网内任意应用关闭服务。
+
+### 7.2 退出服务（四平台一致）
+
+- **Android**：点 App 内「停止服务 / 退出」、状态栏通知「退出」，或带 Key 调用 shutdown 接口。
+- **Windows / Linux / macOS**：
+  - 前台运行：按 `Ctrl+C` 优雅退出；
+  - 后台服务 / 其它应用控制：带 Key 调用 shutdown 接口，服务端会优雅停止 uvicorn 并退出进程：
+
+```bash
+curl -X POST -H "X-API-Key: my-secret" http://127.0.0.1:8787/api/v1/system/shutdown
+```
+
+  - 以系统服务运行时也可用平台命令停止：`systemctl stop mijia-api-app`（Linux）、`launchctl` 卸载 LaunchAgent（macOS）、`schtasks /End /TN MijiaApiApp`（Windows）。
 
 ---
 

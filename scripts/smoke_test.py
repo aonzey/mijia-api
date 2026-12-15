@@ -6,6 +6,7 @@ No Mi account or network access is required.
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -17,8 +18,10 @@ if str(ROOT) not in sys.path:
 import mijia_bridge.bridge as bridge_module
 from fastapi.testclient import TestClient
 
+from mijia_bridge import securestore
 from mijia_bridge.config import load_config
 from mijia_bridge.server import create_app
+
 
 FAKE_SPEC = {
     "version": 2,
@@ -211,6 +214,42 @@ def main() -> None:
     check("shutdown accepts X-API-Key", r.status_code == 200 and bool(called), r.text)
     r = shutdown_client.post("/api/v1/system/shutdown?api_key=secret")
     check("shutdown accepts query api_key", r.status_code == 200 and len(called) == 2, r.text)
+
+    # --- securestore: encrypted at rest, plaintext in memory -------------
+    # Force the file-backed AES-GCM backend for deterministic offline tests.
+    prev_backend = os.environ.get("MIJIA_APP_SECURE_BACKEND")
+    os.environ["MIJIA_APP_SECURE_BACKEND"] = "file"
+    try:
+        secret = "my-super-secret-key-123"
+        data_dir = _TMP / "secure"
+        token = securestore.seal(secret, data_dir)
+        check("seal produces prefixed token", token.startswith(securestore.FILE_AES), token)
+        check("seal hides plaintext in token", secret not in token, token)
+        raw_config = (data_dir / ".masterkey").read_text(encoding="ascii").strip()
+        check("master key file is 32 bytes hex", len(raw_config) == 64, raw_config)
+        check("unseal round-trip", securestore.unseal(token, data_dir) == secret)
+        check("seal is idempotent", securestore.seal(token, data_dir) == token)
+        android_token = securestore.ANDROID + "abcd1234"
+        check(
+            "android token passes through untouched",
+            securestore.unseal(android_token, data_dir) == android_token,
+        )
+        check("legacy plaintext passes through", securestore.unseal(secret, data_dir) == secret)
+
+        # config save/load keeps the key encrypted on disk but plaintext in memory.
+        cfg = load_config(env={"MIJIA_APP_DATA_DIR": str(data_dir / "cfg")})
+        cfg.api_key = secret
+        saved = cfg.save()
+        saved_text = saved.read_text(encoding="utf-8")
+        check("config.json has no clear-text key", secret not in saved_text, saved_text)
+        reloaded = load_config(config_file=saved, env={"MIJIA_APP_DATA_DIR": str(data_dir / "cfg")})
+        check("config load decrypts key to memory", reloaded.api_key == secret, str(reloaded.api_key))
+        check("public_dict never leaks key", reloaded.public_dict()["api_key"] is True)
+    finally:
+        if prev_backend is None:
+            os.environ.pop("MIJIA_APP_SECURE_BACKEND", None)
+        else:
+            os.environ["MIJIA_APP_SECURE_BACKEND"] = prev_backend
 
     print("\nALL SMOKE TESTS PASSED")
 
