@@ -1,72 +1,32 @@
-[project]
-name = "mijiaAPI"
-dynamic = ["version"]
-description = "A Python API for Xiaomi Mijia"
-authors = [{ name = "Do1e", email = "i@do1e.cn" }]
-readme = "README.md"
-requires-python = ">=3.10,<4.0"
-license = "GPL-3.0-or-later"
-license-files = ["LICENSE"]
-dependencies = [
-    "pillow>=11.3.0",
-    "pycryptodome>=3.23.0",
-    "qrcode>=8.2",
-    "requests>=2.32.5",
-    "tzlocal>=5.3.1",
-]
-classifiers = [
-    "Programming Language :: Python :: 3",
-    "Operating System :: OS Independent",
-]
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
 
-[project.optional-dependencies]
-mcp = [
-    "fastmcp>=3.4.2",
+[project]
+name = "mijia-api-app"
+version = "1.0.0"
+description = "Cross-platform HTTP API service for mijia-api (Windows / Linux / macOS / Android)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE.upstream" }
+dependencies = [
+  "fastapi>=0.115.0",
+  "uvicorn>=0.34.0",
+  "pydantic>=2.9.0",
+  "pillow>=11.3.0",
+  "pycryptodome>=3.23.0",
+  "qrcode>=8.2",
+  "requests>=2.32.5",
+  "tzlocal>=5.3.1",
 ]
 
 [project.scripts]
-mijiaAPI = "mijiaAPI.__main__:cli"
+mijia-api-app = "mijia_bridge.__main__:main"
 
-[tool.setuptools.packages.find]
-include = ["mijiaAPI"]
-
-[tool.setuptools.dynamic]
-version = {attr = "mijiaAPI.version.version"}
-
-[project.urls]
-Homepage = "https://mijia-api.do1e.com/"
-Repository = "https://github.com/Do1e/mijia-api"
-
-[dependency-groups]
-dev = [
-    "pre-commit>=4.3.0",
-    "ruff>=0.14.6",
+[tool.setuptools]
+packages = [
+  "mijia_bridge",
+  "mijia_bridge.routes",
+  "vendor",
+  "vendor.mijiaAPI",
 ]
-
-[[tool.uv.index]]
-url = "https://mirror.nju.edu.cn/pypi/web/simple"
-publish-url = "https://upload.pypi.org/legacy/"
-default = true
-
-[tool.ruff]
-line-length = 100
-
-[tool.ruff.lint]
-ignore = ["C901", "E501", "E721", "E741", "F402", "F823"]
-select = ["C", "E", "F", "I", "W"]
-
-[tool.ruff.lint.isort]
-lines-after-imports = 2
-
-[tool.ruff.format]
-quote-style = "double"
-indent-style = "space"
-skip-magic-trailing-comma = false
-line-ending = "auto"
-
-[build-system]
-requires = ["setuptools>=61.0", "wheel"]
-build-backend = "setuptools.build_meta"
-
-[tool.uv]
-package = true

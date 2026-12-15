@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MijiaApiApp · Android 测试控制台</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --border: #e2e5ea;
+    --text: #1f2430;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --ok: #15803d;
+    --ok-bg: #e8f6ed;
+    --warn: #b45309;
+    --warn-bg: #fff5e6;
+    --err: #b91c1c;
+    --err-bg: #fdeaea;
+    --code-bg: #1e2430;
+    --code-fg: #e6edf3;
+    --shadow: 0 1px 3px rgba(16,24,40,.06), 0 1px 2px rgba(16,24,40,.04);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    line-height: 1.55;
+    font-size: 14px;
+  }
+  header {
+    background: linear-gradient(135deg, #1e3a8a, #2563eb);
+    color: #fff;
+    padding: 22px 28px;
+  }
+  header h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: .3px; }
+  header p { margin: 6px 0 0; opacity: .85; font-size: 13px; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 22px 20px 60px; }
+
+  .connect {
+    display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px 18px; box-shadow: var(--shadow); margin-bottom: 18px;
+  }
+  .connect label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+  .connect input {
+    padding: 9px 11px; border: 1px solid var(--border); border-radius: 7px;
+    font-size: 14px; font-family: ui-monospace, Consolas, monospace; width: 210px;
+    background: #fff; color: var(--text);
+  }
+  .connect input.port { width: 90px; }
+  .connect input:focus { outline: 2px solid rgba(37,99,235,.25); border-color: var(--accent); }
+
+  button {
+    border: 0; border-radius: 7px; padding: 9px 15px; font-size: 13px; font-weight: 600;
+    cursor: pointer; background: var(--accent); color: #fff; transition: background .15s;
+  }
+  button:hover { background: var(--accent-hover); }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  button.ghost { background: #eef2f7; color: var(--text); }
+  button.ghost:hover { background: #e2e8f0; }
+  button.sm { padding: 6px 11px; font-size: 12px; }
+
+  .statusbar {
+    display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px;
+  }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px;
+    border-radius: 20px; font-size: 12px; font-weight: 600;
+    background: #eef2f7; color: var(--muted); border: 1px solid var(--border);
+  }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); border-color: #bfe3cc; }
+  .pill.ok .dot { background: var(--ok); }
+  .pill.err { background: var(--err-bg); color: var(--err); border-color: #f3c5c5; }
+  .pill.err .dot { background: var(--err); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); border-color: #f0d9ae; }
+  .pill.warn .dot { background: var(--warn); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 18px; box-shadow: var(--shadow);
+  }
+  .card h2 { margin: 0 0 4px; font-size: 15px; font-weight: 650; }
+  .card .sub { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+  .card .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .card input[type=text], .card textarea {
+    width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 7px;
+    font-size: 13px; font-family: ui-monospace, Consolas, monospace; background: #fff; color: var(--text);
+  }
+  .card textarea { min-height: 90px; resize: vertical; line-height: 1.5; }
+  .card input:focus, .card textarea:focus { outline: 2px solid rgba(37,99,235,.2); border-color: var(--accent); }
+  .card label.field { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 5px; }
+
+  .result {
+    margin-top: 12px; background: var(--code-bg); color: var(--code-fg);
+    border-radius: 8px; padding: 12px 14px; font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-all;
+    max-height: 280px; overflow: auto; min-height: 42px;
+  }
+  .result:empty::before { content: "（结果将显示在这里）"; color: #7d8595; }
+
+  .qrbox {
+    margin-top: 12px; display: none; flex-direction: column; align-items: center; gap: 10px;
+    padding: 14px; border: 1px dashed #c7d2e0; border-radius: 8px; background: #fafcff;
+  }
+  .qrbox.show { display: flex; }
+  .qrbox img { width: 200px; height: 200px; object-fit: contain; background: #fff; border: 1px solid var(--border); }
+  .qrbox .hint { font-size: 12px; color: var(--muted); text-align: center; }
+
+  .devlist { margin-top: 10px; max-height: 230px; overflow: auto; border: 1px solid var(--border); border-radius: 7px; }
+  .devitem {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 9px 12px; border-bottom: 1px solid #eef0f3; cursor: pointer; font-size: 13px;
+  }
+  .devitem:last-child { border-bottom: 0; }
+  .devitem:hover { background: #f4f7fb; }
+  .devitem .name { font-weight: 600; }
+  .devitem .did { color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+
+  .note {
+    margin-top: 16px; padding: 14px 18px; border-radius: 10px;
+    background: #fffbeb; border: 1px solid #fde68a; color: #78350f; font-size: 12.5px;
+  }
+  .note b { color: #92400e; }
+  .note ol { margin: 8px 0 0; padding-left: 20px; }
+  .note li { margin: 4px 0; }
+  .curlbox { position: relative; }
+  .curlbox button { position: absolute; right: 8px; top: 8px; }
+  .full { grid-column: 1 / -1; }
+  .muted { color: var(--muted); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>MijiaApiApp · Android 测试控制台</h1>
+  <p>在电脑上控制手机里运行的米家 API 服务 · 需手机与电脑连接同一 WiFi</p>
+</header>
+
+<div class="wrap">
+  <div class="connect">
+    <label>手机 IP 地址
+      <input type="text" id="host" placeholder="例如 192.168.1.23" value="">
+    </label>
+    <label>端口
+      <input type="text" class="port" id="port" value="8787">
+    </label>
+    <button onclick="checkHealth()">测试连接</button>
+    <button class="ghost" onclick="openDocs()">打开 /docs</button>
+    <span class="muted" style="font-size:12px;align-self:flex-end;padding-bottom:9px">
+      手机 IP：设置 → WLAN → 点击已连接网络 → IP 地址
+    </span>
+  </div>
+
+  <div class="statusbar" id="statusbar">
+    <span class="pill" id="pill-conn"><span class="dot"></span>未连接</span>
+    <span class="pill" id="pill-auth"><span class="dot"></span>认证未知</span>
+    <span class="pill" id="pill-env"><span class="dot"></span>平台未知</span>
+  </div>
+
+  <div class="grid">
+    <!-- 登录 -->
+    <div class="card">
+      <h2>① 扫码登录米家</h2>
+      <div class="sub">APK 首次安装必须登录一次，登录状态会保存在手机本地，之后无需重复。</div>
+      <div class="row">
+        <button onclick="startLogin()" id="btn-login">发起扫码登录</button>
+        <button class="ghost sm" onclick="pollLoginNow()">查询登录状态</button>
+      </div>
+      <div class="qrbox" id="qrbox">
+        <img id="qrimg" alt="米家登录二维码" onerror="this.style.display='none';document.getElementById('qr-fallback').style.display='block'">
+        <div class="hint" id="qr-fallback" style="display:none;color:var(--err)">
+          二维码图片无法内嵌显示（米家服务器限制），请点下面按钮在新窗口打开。<br>
+        </div>
+        <div class="hint">
+          用<b>米家 App</b> 扫这个二维码（我的 → 右上角 + → 扫一扫）<br>
+          <button class="ghost sm" onclick="openQrImage()" style="margin-top:8px">新窗口打开二维码</button>
+        </div>
+      </div>
+      <div class="result" id="login-result"></div>
+    </div>
+
+    <!-- 设备 -->
+    <div class="card">
+      <h2>② 查看设备</h2>
+      <div class="sub">登录后列出米家设备，点击某行把它的 did 填入下方。</div>
+      <div class="row"><button onclick="loadDevices()" id="btn-dev">刷新设备列表</button></div>
+      <div class="devlist" id="devlist"></div>
+      <div class="result" id="dev-result"></div>
+    </div>
+
+    <!-- 朗读 -->
+    <div class="card">
+      <h2>③ 小爱音箱朗读</h2>
+      <div class="sub">选一个音箱的 did，输入文本发送即可（会立即在音箱上播放）。</div>
+      <label class="field">设备 did</label>
+      <input type="text" id="speak-did" placeholder="点上方设备列表自动填入">
+      <label class="field">朗读文本</label>
+      <textarea id="speak-text" placeholder="例如：新闻播报开始。今天本市天气晴朗……">你好，这是一条来自手机 API 的测试消息。</textarea>
+      <div class="row" style="margin-top:10px">
+        <button onclick="speak()" id="btn-speak">发送朗读</button>
+        <button class="ghost sm" onclick="genSpeakCurl()">生成 cmd 命令</button>
+      </div>
+      <div class="result" id="speak-result"></div>
+    </div>
+
+    <!-- 通用请求 -->
+    <div class="card">
+      <h2>④ 通用接口调试</h2>
+      <div class="sub">调用任意接口。路径以 /api/v1 开头，GET 无需 body。</div>
+      <div class="row">
+        <select id="raw-method" style="padding:9px;border:1px solid var(--border);border-radius:7px;font-size:13px">
+          <option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option>
+        </select>
+        <input type="text" id="raw-path" value="/api/v1/devices" style="flex:1">
+      </div>
+      <label class="field">JSON body（GET 可留空）</label>
+      <textarea id="raw-body" placeholder='{"inputs":["你好"]}'></textarea>
+      <div class="row" style="margin-top:10px">
+        <button onclick="rawCall()" id="btn-raw">发送请求</button>
+        <button class="ghost sm" onclick="genRawCurl()">生成 cmd 命令</button>
+      </div>
+      <div class="result" id="raw-result"></div>
+    </div>
+  </div>
+
+  <div class="note" id="cmd-note" style="display:none">
+    <b>在 Windows cmd 里运行的命令（已按 cmd 语法转义，可直接复制）：</b>
+    <div class="result curlbox" id="cmd-result"><button class="sm" onclick="copyCmd()">复制</button></div>
+  </div>
+
+  <div class="note">
+    <b>快速上手 4 步</b>
+    <ol>
+      <li>手机打开 App，<b>允许通知权限</b>，确认通知栏常驻 "MijiaApiApp" 提示（服务已启动）。</li>
+      <li>手机和电脑连<b>同一个 WiFi</b>，把手机的 WLAN IP 填到页面顶部，点"测试连接"出现绿色"服务在线"即成功。
+        App 首次启动需解压 Python 运行时（约 10-30 秒），页面会<b>自动重试 7 次</b>并显示进度，点一次即可，无需反复点。</li>
+      <li>首次使用：点"发起扫码登录"→ 出现二维码 → 用米家 App 扫 → 点"查询登录状态"直到显示 <code>success</code>。</li>
+      <li>点"刷新设备列表"，找到小爱音箱点一下填入 did，即可朗读或调试接口。</li>
+    </ol>
+    <div style="margin-top:10px">
+      <b>长文本朗读：</b>当前 APK 已同步 Windows 端的自动分块能力，<code>speaker/play</code> 直接发长文本即可，
+      会按标点切成小块顺序播报（每块 ≤400 字 / 1100 字节），大段新闻也能整篇读。
+      <b>换行符是强制分块边界</b>：多行文本每行单独成块播报（支持 <code>\n</code> / <code>\r\n</code>），适合按段落朗读新闻稿。
+      每块播完后才发下一块（按上一块字数估算朗读时长），中间的停顿是<b>等音箱念完</b>、属正常现象，不会打断丢字。
+      可在 body 里加 <code>"split":false</code> 关闭分块、或 <code>"gap_sec":0</code> 去掉额外停顿。
+    </div>
+  </div>
+</div>
+
+<script>
+  const LS_HOST = 'mijia_android_host', LS_PORT = 'mijia_android_port';
+  let pollTimer = null;
+
+  function init() {
+    const h = localStorage.getItem(LS_HOST) || '';
+    const p = localStorage.getItem(LS_PORT) || '8787';
+    document.getElementById('host').value = h;
+    document.getElementById('port').value = p;
+    if (h) checkHealth();
+  }
+  function base() {
+    const host = document.getElementById('host').value.trim();
+    const port = document.getElementById('port').value.trim() || '8787';
+    localStorage.setItem(LS_HOST, host);
+    localStorage.setItem(LS_PORT, port);
+    if (!host) { alert('请先填写手机 IP 地址'); return null; }
+    return `http://${host}:${port}`;
+  }
+  function apiPath(path) { return path.startsWith('/api/') ? path : '/api/v1' + (path.startsWith('/') ? path : '/' + path); }
+
+  async function req(path, opts = {}) {
+    const b = base(); if (!b) throw new Error('缺少手机 IP');
+    const url = b + apiPath(path);
+    const cfg = { method: opts.method || 'GET', headers: { 'Content-Type': 'application/json' } };
+    if (opts.body !== undefined && opts.body !== null && opts.body !== '') {
+      cfg.body = typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body);
+    }
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), opts.timeout || 20000);
+    cfg.signal = ctrl.signal;
+    try {
+      const r = await fetch(url, cfg);
+      clearTimeout(t);
+      let j;
+      try { j = await r.json(); } catch (e) { throw new Error('HTTP ' + r.status + ' 非 JSON 响应'); }
+      if (!r.ok || (j.ok === false)) {
+        throw new Error(j.error ? (j.error.code + ': ' + j.error.message) : ('HTTP ' + r.status));
+      }
+      return j.data !== undefined ? j.data : j;
+    } catch (e) {
+      clearTimeout(t);
+      if (e.name === 'AbortError') throw new Error('请求超时，检查手机与电脑是否同一 WiFi、服务是否在运行');
+      if (e instanceof TypeError) throw new Error('连接失败，检查 IP/端口是否正确、服务是否启动');
+      throw e;
+    }
+  }
+  function out(id, text) { document.getElementById(id).textContent = text; }
+  function setPill(id, cls, text) {
+    const el = document.getElementById(id);
+    el.className = 'pill' + (cls ? ' ' + cls : '');
+    el.innerHTML = '<span class="dot"></span>' + text;
+  }
+
+  // 首次启动 App 要解压 Python 运行时 + 校验 token，可能十几秒才监听端口。
+  // 单次 8 秒探测容易误判为失败，所以改成带退避的有限重试。
+  let healthSeq = 0;
+  async function checkHealth(tries = 7) {
+    if (!base()) return false;
+    const seq = ++healthSeq;
+    let lastErr = null;
+    for (let i = 1; i <= tries; i++) {
+      if (seq !== healthSeq) return false;              // 被新一次点击取代
+      setPill('pill-conn', '', i === 1 ? '连接中…' : `连接中 ${i}/${tries}…`);
+      try {
+        const d = await req('/api/v1/health', { timeout: 8000 });
+        if (seq !== healthSeq) return false;
+        setPill('pill-conn', 'ok', '服务在线');
+        setPill('pill-auth', d.auth && d.auth.authenticated ? 'ok' : 'warn',
+          d.auth && d.auth.authenticated ? '已登录米家' : '未登录米家');
+        setPill('pill-env', '', (d.platform || '?') + ' · v' + (d.version || '?'));
+        return true;
+      } catch (e) {
+        lastErr = e;
+        if (seq !== healthSeq) return false;
+        if (i < tries) await new Promise(r => setTimeout(r, 1200));
+      }
+    }
+    setPill('pill-conn', 'err', '连接失败');
+    setPill('pill-auth', '', '认证未知');
+    out('login-result', '连接失败（已重试 ' + tries + ' 次）：' + lastErr.message +
+      '\n首次启动 App 需解压 Python 运行时，约需 10-30 秒；' +
+      '请确认手机通知栏有"MijiaApiApp 服务"常驻通知，然后重试。');
+    return false;
+  }
+  function openDocs() {
+    const b = base(); if (b) window.open(b + '/docs', '_blank');
+  }
+
+  async function startLogin() {
+    out('login-result', '正在发起登录…');
+    try {
+      const d = await req('/api/v1/auth/login/start', { method: 'POST', timeout: 30000 });
+      if (d.status === 'success') {
+        document.getElementById('qrbox').classList.remove('show');
+        out('login-result', JSON.stringify(d, null, 2) + '\n\n无需扫码，Token 已刷新成功。');
+        checkHealth(); return;
+      }
+      if (d.status === 'error') { out('login-result', '发起失败：' + d.message); return; }
+      out('login-result', JSON.stringify(d, null, 2));
+      if (d.qr_url) {
+        document.getElementById('qrimg').src = d.qr_url;
+        document.getElementById('qrbox').classList.add('show');
+        out('login-result', '二维码已显示，请用米家 App 扫码。\n（2 分钟内有效）\n\n' + JSON.stringify(d, null, 2));
+      }
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(pollLoginNow, 2000);
+    } catch (e) { out('login-result', '发起失败：' + e.message); }
+  }
+  async function pollLoginNow() {
+    try {
+      const d = await req('/api/v1/auth/login/status', { timeout: 10000 });
+      out('login-result', '登录状态：' + d.status + (d.message ? ' · ' + d.message : '') +
+        (d.elapsed ? '\n已等待 ' + d.elapsed + ' 秒' : '') + '\n\n' + JSON.stringify(d, null, 2));
+      if (d.status === 'success') {
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+        document.getElementById('qrbox').classList.remove('show');
+        setPill('pill-auth', 'ok', '已登录米家');
+      } else if (d.status === 'error') {
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      }
+    } catch (e) { out('login-result', '查询失败：' + e.message); }
+  }
+  function openQrImage() {
+    const src = document.getElementById('qrimg').src;
+    if (src) window.open(src, '_blank');
+  }
+
+  async function loadDevices() {
+    out('dev-result', '正在获取设备…');
+    try {
+      const d = await req('/api/v1/devices', { timeout: 30000 });
+      let list = Array.isArray(d) ? d : (d.devices || d.list || d.data || []);
+      const box = document.getElementById('devlist');
+      box.innerHTML = '';
+      if (!list.length) {
+        box.innerHTML = '<div style="padding:14px;color:var(--muted)">没有设备。若未登录，请先扫码登录。</div>';
+        out('dev-result', '设备数量：0'); return;
+      }
+      list.forEach(dev => {
+        const row = document.createElement('div');
+        row.className = 'devitem';
+        row.innerHTML = `<span class="name"></span><span class="did"></span>`;
+        row.querySelector('.name').textContent = dev.name || '(未命名)';
+        row.querySelector('.did').textContent = 'did=' + (dev.did || '?') + (dev.model ? ' · ' + dev.model : '');
+        row.onclick = () => {
+          document.getElementById('speak-did').value = dev.did || '';
+          out('dev-result', '已选择设备：' + (dev.name || '') + '（did=' + dev.did + '）');
+        };
+        box.appendChild(row);
+      });
+      out('dev-result', '设备数量：' + list.length + '\n点击任意一行填入 did。');
+    } catch (e) { out('dev-result', '获取失败：' + e.message); }
+  }
+
+  async function speak() {
+    const did = document.getElementById('speak-did').value.trim();
+    const text = document.getElementById('speak-text').value;
+    if (!did) { out('speak-result', '请先填写设备 did'); return; }
+    if (!text.trim()) { out('speak-result', '文本不能为空'); return; }
+    out('speak-result', '正在发送（音箱马上会播报）…');
+    try {
+      const d = await req(`/api/v1/devices/${encodeURIComponent(did)}/speaker/play`,
+        { method: 'POST', body: { text }, timeout: 60000 });
+      out('speak-result', JSON.stringify(d, null, 2));
+    } catch (e) { out('speak-result', '失败：' + e.message); }
+  }
+  function genSpeakCurl() {
+    const did = document.getElementById('speak-did').value.trim() || '<did>';
+    const text = document.getElementById('speak-text').value;
+    const host = document.getElementById('host').value.trim() || '<手机IP>';
+    const port = document.getElementById('port').value.trim() || '8787';
+    const body = JSON.stringify({ text }).replace(/"/g, '\\"');
+    showCmd(`curl -X POST "http://${host}:${port}/api/v1/devices/${did}/speaker/play" -H "Content-Type: application/json" -d "${body}"`);
+  }
+
+  async function rawCall() {
+    const method = document.getElementById('raw-method').value;
+    const path = document.getElementById('raw-path').value.trim();
+    const body = document.getElementById('raw-body').value;
+    out('raw-result', '正在请求…');
+    try {
+      const d = await req(path, { method, body: body || undefined, timeout: 60000 });
+      out('raw-result', JSON.stringify(d, null, 2));
+    } catch (e) { out('raw-result', '失败：' + e.message); }
+  }
+  function genRawCurl() {
+    const method = document.getElementById('raw-method').value;
+    const path = apiPath(document.getElementById('raw-path').value.trim());
+    const body = document.getElementById('raw-body').value.trim();
+    const host = document.getElementById('host').value.trim() || '<手机IP>';
+    const port = document.getElementById('port').value.trim() || '8787';
+    let cmd = `curl -X ${method} "http://${host}:${port}${path}"`;
+    if (body) cmd += ` -H "Content-Type: application/json" -d "${body.replace(/"/g, '\\"')}"`;
+    showCmd(cmd);
+  }
+
+  function showCmd(cmd) {
+    const box = document.getElementById('cmd-note');
+    const res = document.getElementById('cmd-result');
+    res.textContent = cmd;
+    const btn = document.createElement('button');
+    btn.className = 'sm'; btn.textContent = '复制'; btn.onclick = copyCmd;
+    res.appendChild(btn);
+    box.style.display = 'block';
+    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  function copyCmd() {
+    const txt = document.getElementById('cmd-result').textContent.replace('复制', '').trim();
+    navigator.clipboard.writeText(txt).then(() => {
+      const btn = document.querySelector('#cmd-result button');
+      if (btn) { const old = btn.textContent; btn.textContent = '已复制 ✓'; setTimeout(() => btn.textContent = old, 1500); }
+    }).catch(() => alert('复制失败，请手动选中命令复制'));
+  }
+
+  init();
+</script>
+</body>
+</html>

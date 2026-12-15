@@ -1,0 +1,13 @@
+# MijiaApiApp runtime dependencies (all cross-platform)
+fastapi>=0.115.0
+uvicorn>=0.34.0
+pydantic>=2.9.0
+# Vendored mijiaAPI upstream dependencies
+# NOTE: Pillow is intentionally omitted. The upstream code only calls
+# qrcode.print_ascii() (terminal output), which is pure Python and does not
+# require PIL. Omitting it keeps cross-compiled builds small and avoids
+# platform-specific wheels. Add `pillow` only if PNG QR rendering is needed.
+pycryptodome>=3.23.0
+qrcode>=8.2
+requests>=2.32.5
+tzlocal>=5.3.1

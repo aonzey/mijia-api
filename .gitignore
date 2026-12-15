@@ -21,3 +21,18 @@ wheels/
 # VitePress
 node_modules/
 /.vitepress/
+
+# Local credentials, runtime state and machine-specific settings
+auth.json
+auth.json.*
+config.json
+*.log
+*.keystore
+*.jks
+local.properties
+.gradle/
+.idea/
+*.iml
+
+# Release build outputs are distributed via GitHub Releases, not committed
+dist/

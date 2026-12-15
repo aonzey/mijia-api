@@ -1,0 +1,3 @@
+# Copy this file to local.properties and point it to your Android SDK.
+# scripts/build_android.py generates local.properties automatically.
+sdk.dir=/path/to/Android/sdk

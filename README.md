@@ -1,92 +1,341 @@
-# mijiaAPI
+# MijiaApiApp — 米家设备跨平台 HTTP API 服务
 
-米家 API，可以使用代码、CLI、MCP 直接控制米家设备。
+把 [`aonzey/mijia-api`](https://github.com/aonzey/mijia-api) 封装成一个**安装即可用**的本地服务：
+在 Windows / Linux / macOS / Android 上以**完全相同的 HTTP 接口**暴露米家设备能力，任何语言、任何本机应用都能直接调用。
 
-> ⚠️ **v5.0.0 兼容性说明**：设备规格数据源迁移至 [miot-spec.org](https://miot-spec.org/)（小米官方数据源），有以下破坏性变更：
->
-> - `get_device_info()` 参数由 `device_model` 改为 `spec_type`（设备规格类型 URN，可从 `get_devices_list()` 返回的设备信息中获取）
-> - CLI `--get_device_info` 由接收 model 改为接收 `spec_type`（可从 `-l` 输出的 `spec_type` 字段获取）
-> - MCP 工具 `get_device_spec` 参数由 `device_model` 改为 `spec_type`
->
-> 除上述改动外，其余用法与 v4 保持兼容。
+```
+ App / 脚本 / Home Assistant / 快捷指令 / Android App
+                  │  HTTP + JSON
+                  ▼
+     MijiaApiApp  127.0.0.1:8787   (FastAPI)
+                  │
+      ┌───────────┼────────────┐
+      ▼           ▼            ▼
+   auth.json   MIoT 规格缓存   mijiaAPI → 米家云端
+```
 
-[![GitHub](https://img.shields.io/badge/GitHub-Do1e%2Fmijia--api-blue)](https://github.com/Do1e/mijia-api)
-[![PyPI](https://img.shields.io/badge/PyPI-mijiaAPI-blue)](https://pypi.org/project/mijiaAPI/)
-[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-green.svg)](https://opensource.org/licenses/GPL-3.0)
+---
 
-📖 **完整文档请见 [mijia-api.do1e.com](https://mijia-api.do1e.com)**
+## 1. 目录结构
 
-[常见问题](https://mijia-api.do1e.com/faq) | [更新日志](https://mijia-api.do1e.com/changelog)
+| 路径 | 说明 |
+| --- | --- |
+| `mijia_bridge/` | 跨平台核心：配置、设备桥接、登录管理、REST 路由、服务管理 |
+| `vendor/mijiaAPI/` | 上游 mijiaAPI 源码（vendored，GPL-3.0） |
+| `packaging/pyinstaller/` | 桌面三平台统一打包 spec |
+| `packaging/desktop/` | Windows / Linux / macOS 安装包脚本 |
+| `packaging/android/` | Android Termux 方案 + Chaquopy 原生 APK 工程 |
+| `examples/` | curl / Python / JavaScript / Android 调用示例 |
+| `scripts/smoke_test.py` | 离线集成测试（不接触真实米家账号） |
 
-## 安装
+---
 
-> 要求 Python >= 3.10
+## 2. 源码直接运行
+
+要求 Python ≥ 3.10（推荐 3.11/3.12）。
 
 ```bash
-pip install mijiaAPI
-# uv 用户可使用 `uv add mijiaAPI`
+python -m pip install -r requirements.txt
+python -m mijia_bridge serve
 ```
 
-其他安装方式（源码安装、AUR）请参考[文档](https://mijia-api.do1e.com/guide/installation)。
+启动后：
 
-## 快速开始
+- 接口文档：<http://127.0.0.1:8787/docs>
+- 健康检查：<http://127.0.0.1:8787/api/v1/health>
+- 扫码登录：`POST /api/v1/auth/login/start`
 
-```python
-from mijiaAPI import mijiaAPI, mijiaDevice
-
-# 初始化并扫码登录（认证文件默认保存在 ~/.config/mijia-api/auth.json）
-api = mijiaAPI()
-api.login()
-
-# 通过设备名称控制设备（推荐）
-device = mijiaDevice(api, dev_name="我的台灯")
-device.on = True              # 打开设备
-device.brightness = 60        # 设置亮度为 60%
-
-# 查看设备支持的所有属性和动作
-print(device)
-```
-
-CLI 用法：
+默认只监听 `127.0.0.1`，其他设备/应用要访问时用 `--host 0.0.0.0` 并务必设置 `--api-key`。
 
 ```bash
-mijiaAPI login                          # 扫码登录
-mijiaAPI -l                             # 列出所有设备
-mijiaAPI set --dev_name "台灯" --prop_name "brightness" --value 60
+python -m mijia_bridge serve --host 0.0.0.0 --port 8787 --api-key my-secret --no-browser
 ```
 
-MCP 用法：
+---
 
-执行 `uvx mijiaAPI login -p /path/to/auth.json` 登录后，在 MCP 客户端配置中添加以下内容即可接入米家：
+## 3. 各平台安装
+
+> 最新构建产物发布在本分支对应的 GitHub Release：
+> <https://github.com/aonzey/mijia-api/releases/tag/v1.0.0-cross-platform-20261215>
+>
+> 所有资产均已通过 `python scripts/verify_artifacts.py` 校验，并附 `SHA256SUMS.txt`：
+>
+> | 平台 | Release 资产 | 说明 |
+> | --- | --- | --- |
+> | Windows | `mijia-api-app.exe` / `MijiaApiApp-windows-portable.zip` | 单文件可执行，双击即用 |
+> | Linux x86_64 | `mijia-api-app_1.0.0_amd64.deb` + 便携 `tar.gz` | 内置 CPython |
+> | Linux arm64 | `mijia-api-app_1.0.0_arm64.deb` + 便携 `tar.gz` | 内置 CPython |
+> | macOS Intel | `MijiaApiApp-1.0.0-macos-x86_64.dmg` + `.app.zip` | 内置 Mach-O CPython |
+> | macOS Apple Silicon | `MijiaApiApp-1.0.0-macos-arm64.dmg` + `.app.zip` | 内置 Mach-O CPython |
+> | Android | `app-debug.apk` | Chaquopy 原生 APK，含 Python 运行时 |
+>
+> 全部产物默认监听 `127.0.0.1:8787`，接口文档 `/docs`；跨应用调用加 `--host 0.0.0.0 --api-key`。
+
+### 3.1 Windows
+
+```powershell
+# 构建（需要 Python）
+powershell -ExecutionPolicy Bypass -File packaging/desktop/build_windows.ps1
+```
+
+产物在 `dist/windows/`：
+
+- `MijiaApiApp-windows-portable.zip`：解压后双击 `mijia-api-app.exe` 即用；
+- `MijiaApiApp-setup-1.0.0.exe`：NSIS 安装包（需安装 `makensis`），装完在开始菜单启动。
+
+注册开机自启（可选，需管理员权限时系统会提示）：
+
+```powershell
+.\dist\windows\mijia-api-app.exe service install
+.\dist\windows\mijia-api-app.exe service start
+```
+
+### 3.2 Linux
+
+自包含产物在 `dist/linux/`（**内置 CPython 与全部依赖，目标机无需 Python**）：
+
+- `mijia-api-app_1.0.0_amd64.deb` / `..._arm64.deb`：`dpkg -i` 安装，自动注册 systemd 服务；
+- `mijia-api-app-1.0.0-linux-x86_64-portable.tar.gz` / `...-aarch64-portable.tar.gz`：解压即用。
+
+```bash
+# Debian/Ubuntu x86_64
+sudo dpkg -i dist/linux/mijia-api-app_1.0.0_amd64.deb
+systemctl status mijia-api-app
+
+# 便携包（任意 Linux）
+tar xzf dist/linux/mijia-api-app-1.0.0-linux-x86_64-portable.tar.gz
+cd mijia-api-app-1.0.0-linux-x86_64 && ./start.sh serve --no-browser
+```
+
+从源码重新构建（本脚本可在 Windows 上交叉产出 Linux ELF）：
+
+```bash
+python scripts/fetch_standalone_python.py   # 下载 manylinux CPython
+python scripts/build_linux.py               # 生成 x86_64 + aarch64 的 .deb 与便携包
+```
+
+> 另附传统 `packaging/desktop/build_linux.sh`，可在真实 Linux 上用 `dpkg-deb`/`appimagetool` 生成 `.AppImage`。
+
+### 3.3 macOS
+
+自包含产物在 `dist/macos/`（内置 CPython Mach-O 与全部依赖）：
+
+- `MijiaApiApp-1.0.0-macos-x86_64.dmg` / `...-arm64.dmg`：双击挂载后拖入 Applications；
+- `MijiaApiApp-1.0.0-macos-x86_64.app.zip` / `...-arm64.app.zip`：解压得到 `.app`。
+
+```bash
+python scripts/fetch_standalone_python.py
+python scripts/fetch_apfs_tool.py           # 下载 Go + 跨平台 DMG 构建器
+python scripts/build_macos.py               # 生成 Intel/Apple Silicon 的 .app.zip 与 .dmg
+```
+
+启动后访问 <http://127.0.0.1:8787/docs>。亦可终端运行：
+`MijiaApiApp.app/Contents/MacOS/mijia-api-app serve --host 0.0.0.0 --api-key my-secret`。
+
+把 `MijiaApiApp.app` 拖进「应用程序」即可。双击启动后访问 <http://127.0.0.1:8787/docs>。
+首次运行若被 Gatekeeper 拦截：`系统设置 → 隐私与安全性 → 仍要打开`。
+
+### 3.4 Android
+
+**方案 A（最稳，Termux）**
+
+在 Termux 中：
+
+```bash
+pkg install -y git
+git clone <你的仓库地址> MijiaApiApp
+bash MijiaApiApp/packaging/android/termux/install.sh ~/MijiaApiApp
+mijiaapiapp serve --host 0.0.0.0 --port 8787
+```
+
+- 桌面快捷方式安装 Termux:Widget 后可用 `~/.shortcuts/MijiaApiApp`；
+- 开机自启安装 Termux:Boot 后自动执行 `~/.termux/boot/mijiaapiapp`；
+- 本机其他 App 调 `http://127.0.0.1:8787/api/v1`，同一 WiFi 设备调 `http://<手机IP>:8787/api/v1`。
+
+**方案 B（原生 APK，Chaquopy）**
+
+构建产物在 `dist/android/app-debug.apk`，直接 `adb install` 或用蓝牙/文件管理器安装。
+打开 App 后即在前台服务中运行 HTTP 服务；所有 Python 代码与依赖都打进 APK。
+
+从源码重新构建（脚本自动下载 JDK 21 / Android SDK / Gradle，需 Java 与网络）：
+
+```bash
+python scripts/fetch_android_toolchain.py
+python scripts/fetch_jdk21.py            # Gradle 8.9 需 JDK 21（Java 25 太新）
+python scripts/build_android.py          # 产出 dist/android/app-debug.apk
+```
+
+> 注意：原生 APK 体积较大（内含 Python 解释器 + 依赖），且 Chaquopy 的商业授权条款请自行确认。个人/学习用途推荐使用 Termux 方案。
+
+---
+
+## 4. 首次登录
+
+服务启动后执行：
+
+```bash
+curl -X POST http://127.0.0.1:8787/api/v1/auth/login/start
+```
+
+返回示例：
 
 ```json
 {
-  "mcpServers": {
-    "mijia-api": {
-      "command": "uvx",
-      "args": ["mijiaAPI[mcp]", "mcp", "-p", "/path/to/auth.json"]
-    }
+  "ok": true,
+  "data": {
+    "status": "pending",
+    "message": "等待米家 APP 扫码（2 分钟内有效）",
+    "qr_url": "https://account.xiaomi.com/...",
+    "expires_in": 120
   }
 }
 ```
 
-更多用法（API 基础调用、MCP Server、CLI 完整参数、最佳实践等）请查阅[完整文档](https://mijia-api.do1e.com)。
+用米家 APP 扫描 `qr_url` 对应的二维码，然后轮询：
 
-## 致谢
+```bash
+curl http://127.0.0.1:8787/api/v1/auth/login/status
+```
 
-* [janzlan/mijia-api](https://gitee.com/janzlan/mijia-api/tree/master)
-* [米家 APP 网络请求的抓包、加解密与构造的代码笔记](https://imkero.net/posts/mihome-app-api/)
-* [al-one/hass-xiaomi-miot](https://github.com/al-one/hass-xiaomi-miot)
+`status` 变为 `success` 后即可调用设备接口。认证文件默认保存在
+`~/.config/mijia-api/auth.json`，与上游 mijiaAPI 完全兼容（可直接复用已有登录）。
 
-## 开源许可
+---
 
-本项目采用 [GPL-3.0](LICENSE) 开源许可证。
+## 5. API 快速参考
 
-**请注意：GPL-3.0 是具有“强传染性”的开源许可证。**  
-如果您在您的项目中使用、修改或分发本项目的代码（包括作为库依赖），您的整个项目也**必须**以 GPL-3.0 或兼容许可证开源发布。
+所有响应统一为：
 
-## 免责声明
+```json
+{ "ok": true,  "data": ... }
+{ "ok": false, "error": { "code": "NOT_FOUND", "message": "..." } }
+```
 
-* 本项目仅供学习交流使用，不得用于商业用途，如有侵权请联系删除
-* 用户使用本项目所产生的任何后果，需自行承担风险
-* 开发者不对使用本项目产生的任何直接或间接损失负责
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/v1/health` | 健康检查（公开，无需 API Key） |
+| GET | `/api/v1/config` | 查看当前配置（隐藏 API Key） |
+| GET | `/api/v1/auth/status` | 认证状态 |
+| POST | `/api/v1/auth/login/start` | 发起扫码登录 |
+| GET | `/api/v1/auth/login/status` | 轮询登录结果 |
+| POST | `/api/v1/auth/refresh` | 刷新 Token |
+| GET | `/api/v1/homes` | 家庭/房间列表 |
+| GET | `/api/v1/devices` | 设备列表（含共享设备与 home/room） |
+| GET | `/api/v1/devices/{did}` | 设备详情 + 属性/动作定义 |
+| GET | `/api/v1/devices/{did}/spec` | MIoT 原始规格 |
+| GET | `/api/v1/devices/{did}/properties` | 读取全部可读属性 |
+| GET | `/api/v1/devices/{did}/properties/{name}` | 读取单个属性 |
+| PUT | `/api/v1/devices/{did}/properties/{name}` | 设置属性 `{"value": 60}` |
+| POST | `/api/v1/devices/{did}/actions/{name}` | 执行动作 `{"value": [2]}` |
+| POST | `/api/v1/devices/{did}/speaker/command` | 小爱音箱自然语言指令 |
+| POST | `/api/v1/devices/{did}/speaker/play` | 小爱音箱朗读；长文本自动按标点/换行分块、顺序播报 |
+| GET | `/api/v1/scenes` | 手动场景列表 |
+| POST | `/api/v1/scenes/run` | 执行场景 `{"scene_id_or_name": "回家"}` |
+| GET | `/api/v1/consumables` | 耗材列表 |
+| POST | `/api/v1/raw/props/get` | 底层 MIoT 读属性 |
+| POST | `/api/v1/raw/props/set` | 底层 MIoT 写属性 |
+| POST | `/api/v1/raw/action` | 底层 MIoT 动作 |
+| POST | `/api/v1/raw/statistics` | 设备统计数据 |
+
+路径中的 `{did}` 也接受设备名称（米家 APP 中设定的名字）。
+
+交互式完整文档（含参数 Schema）：`/docs`；OpenAPI JSON：`/openapi.json`。
+
+---
+
+## 6. 其他应用如何调用
+
+### 6.1 curl
+
+```bash
+# 列出设备
+curl http://127.0.0.1:8787/api/v1/devices
+
+# 开灯（属性名可从设备详情获取）
+curl -X PUT http://127.0.0.1:8787/api/v1/devices/123456/properties/on \
+     -H "Content-Type: application/json" \
+     -d '{"value": true}'
+
+# 设置亮度
+curl -X PUT http://127.0.0.1:8787/api/v1/devices/123456/properties/brightness \
+     -H "Content-Type: application/json" -d '{"value": 60}'
+```
+
+### 6.2 Python
+
+见 `examples/python_client.py`。
+
+### 6.3 JavaScript / Node.js
+
+见 `examples/js_client.js`（浏览器侧已开启 CORS）。
+
+### 6.4 Android (Kotlin + OkHttp)
+
+见 `examples/android_client.kt`。
+
+### 6.5 开启鉴权后的调用
+
+```bash
+curl -H "X-API-Key: my-secret" http://127.0.0.1:8787/api/v1/devices
+# 或 ?api_key=my-secret
+```
+
+---
+
+## 7. 配置
+
+支持三种方式（优先级递增）：
+
+1. 配置文件：`<data_dir>/config.json`
+2. 环境变量（前缀 `MIJIA_APP_`）：
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `MIJIA_APP_HOST` | `127.0.0.1` | 监听地址 |
+| `MIJIA_APP_PORT` | `8787` | 端口 |
+| `MIJIA_APP_AUTH_PATH` | `~/.config/mijia-api/auth.json` | 认证文件 |
+| `MIJIA_APP_DATA_DIR` | 各平台用户数据目录 | 缓存/配置目录 |
+| `MIJIA_APP_API_KEY` | 空 | 访问密钥 |
+| `MIJIA_APP_CORS` | `*` | 允许来源，逗号分隔 |
+| `MIJIA_APP_LOG_LEVEL` | `INFO` | 日志级别 |
+
+3. 命令行参数：`--host --port --auth-path --data-dir --api-key --cors --log-level`
+
+查看/保存配置：
+
+```bash
+python -m mijia_bridge config
+python -m mijia_bridge config --save --api-key my-secret
+```
+
+---
+
+## 8. 安全建议
+
+- 默认只绑定 `127.0.0.1`，仅本机应用可访问；
+- 需要跨设备访问时：绑定 `0.0.0.0` + 设置 `api-key` + 防火墙限制来源网段；
+- `auth.json` 等价于米家账号凭证，请勿提交到 Git 或发给他人；
+- 本服务不对外网做鉴权穿透，请用反向代理/TLS 处理公网场景。
+
+---
+
+## 9. 开发与验证
+
+```bash
+python -m pip install -r requirements.txt httpx
+python scripts/smoke_test.py       # 22 项离线断言，不接触真实账号
+python -m compileall -q mijia_bridge vendor
+```
+
+一键构建当前平台：
+
+```bash
+python scripts/build.py
+```
+
+---
+
+## 10. 许可
+
+上游 `mijiaAPI` 为 **GPL-3.0-or-later**，本项目作为其衍生作品同样按 GPL-3.0 分发。
+详见 `LICENSE.upstream` 与 `NOTICE.md`。本软件仅供学习交流，不得用于商业用途。

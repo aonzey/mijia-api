@@ -1,0 +1,74 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'com.chaquo.python'
+}
+
+android {
+    namespace 'com.mijiaapi.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.mijiaapi.app"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0.0"
+        ndk {
+            abiFilters "arm64-v8a", "x86_64"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+}
+
+dependencies {
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:1.9.24"
+}
+
+chaquopy {
+    defaultConfig {
+        // Python 3.11 supports both arm64-v8a and x86_64 ABI.
+        version = "3.11"
+        // buildPython is auto-detected. If Gradle cannot find it, uncomment and set:
+        // buildPython = "/usr/bin/python3"
+        pip {
+            // Keep Chaquopy's built-in native-wheel repository as the primary
+            // index (it ships prebuilt Android wheels for pillow / pycryptodome).
+            // PyPI.org is slow/unreachable behind some proxies, so add a mirror
+            // as an EXTRA index for pure-Python packages. Do NOT use --index-url:
+            // that would hide Chaquopy's native wheels and force source builds.
+            options("--extra-index-url", "https://pypi.tuna.tsinghua.edu.cn/simple")
+            options("--prefer-binary")
+
+            // FastAPI 0.115.x is the last line that supports pydantic v1.
+            // pydantic-core (v2) is a Rust extension with NO Android wheel and
+            // cannot be cross-compiled here, so use pure-Python pydantic 1.x.
+            // The bridge code only uses BaseModel/Field, which are v1/v2 compatible.
+            install "fastapi==0.115.6"
+            install "uvicorn==0.34.0"
+            install "pydantic==1.10.15"
+
+            // Native wheels: pin to versions available in Chaquopy's repository.
+            install "pillow==11.0.0"
+            install "pycryptodome==3.21.0"
+
+            // Pure-Python packages.
+            install "qrcode==8.2"
+            install "requests==2.32.5"
+            install "tzlocal==5.3.1"
+        }
+    }
+}
