@@ -53,6 +53,7 @@
     background: #fff; color: var(--text);
   }
   .connect input.port { width: 90px; }
+  .connect input.apikey { width: 260px; }
   .connect input:focus { outline: 2px solid rgba(37,99,235,.25); border-color: var(--accent); }
 
   button {
@@ -151,6 +152,9 @@
     <label>端口
       <input type="text" class="port" id="port" value="8787">
     </label>
+    <label>API Key（如已设置）
+      <input type="password" class="apikey" id="api-key" placeholder="在 App 界面设置；留空表示未启用" value="">
+    </label>
     <button onclick="checkHealth()">测试连接</button>
     <button class="ghost" onclick="openDocs()">打开 /docs</button>
     <span class="muted" style="font-size:12px;align-self:flex-end;padding-bottom:9px">
@@ -228,6 +232,17 @@
       </div>
       <div class="result" id="raw-result"></div>
     </div>
+
+    <!-- 停止服务 -->
+    <div class="card">
+      <h2>⑤ 停止服务 / 退出</h2>
+      <div class="sub">远程关闭 Android 前台服务。此接口强制要求 API Key；也可直接在 App 界面或通知栏点“退出”。</div>
+      <div class="row" style="margin-top:10px">
+        <button onclick="shutdownService()" id="btn-stop">停止服务</button>
+        <button class="ghost sm" onclick="genShutdownCurl()">生成 cmd 命令</button>
+      </div>
+      <div class="result" id="stop-result"></div>
+    </div>
   </div>
 
   <div class="note" id="cmd-note" style="display:none">
@@ -255,14 +270,16 @@
 </div>
 
 <script>
-  const LS_HOST = 'mijia_android_host', LS_PORT = 'mijia_android_port';
+  const LS_HOST = 'mijia_android_host', LS_PORT = 'mijia_android_port', LS_API_KEY = 'mijia_android_api_key';
   let pollTimer = null;
 
   function init() {
     const h = localStorage.getItem(LS_HOST) || '';
     const p = localStorage.getItem(LS_PORT) || '8787';
+    const k = localStorage.getItem(LS_API_KEY) || '';
     document.getElementById('host').value = h;
     document.getElementById('port').value = p;
+    document.getElementById('api-key').value = k;
     if (h) checkHealth();
   }
   function base() {
@@ -270,15 +287,18 @@
     const port = document.getElementById('port').value.trim() || '8787';
     localStorage.setItem(LS_HOST, host);
     localStorage.setItem(LS_PORT, port);
+    localStorage.setItem(LS_API_KEY, apiKey());
     if (!host) { alert('请先填写手机 IP 地址'); return null; }
     return `http://${host}:${port}`;
   }
+  function apiKey() { return document.getElementById('api-key').value.trim(); }
   function apiPath(path) { return path.startsWith('/api/') ? path : '/api/v1' + (path.startsWith('/') ? path : '/' + path); }
 
   async function req(path, opts = {}) {
     const b = base(); if (!b) throw new Error('缺少手机 IP');
     const url = b + apiPath(path);
     const cfg = { method: opts.method || 'GET', headers: { 'Content-Type': 'application/json' } };
+    if (apiKey()) cfg.headers['X-API-Key'] = apiKey();
     if (opts.body !== undefined && opts.body !== null && opts.body !== '') {
       cfg.body = typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body);
     }
@@ -421,13 +441,17 @@
       out('speak-result', JSON.stringify(d, null, 2));
     } catch (e) { out('speak-result', '失败：' + e.message); }
   }
+  function headerCmd() {
+    const key = apiKey();
+    return key ? ` -H "X-API-Key: ${key}"` : '';
+  }
   function genSpeakCurl() {
     const did = document.getElementById('speak-did').value.trim() || '<did>';
     const text = document.getElementById('speak-text').value;
     const host = document.getElementById('host').value.trim() || '<手机IP>';
     const port = document.getElementById('port').value.trim() || '8787';
     const body = JSON.stringify({ text }).replace(/"/g, '\\"');
-    showCmd(`curl -X POST "http://${host}:${port}/api/v1/devices/${did}/speaker/play" -H "Content-Type: application/json" -d "${body}"`);
+    showCmd(`curl -X POST "http://${host}:${port}/api/v1/devices/${did}/speaker/play" -H "Content-Type: application/json"${headerCmd()} -d "${body}"`);
   }
 
   async function rawCall() {
@@ -446,9 +470,30 @@
     const body = document.getElementById('raw-body').value.trim();
     const host = document.getElementById('host').value.trim() || '<手机IP>';
     const port = document.getElementById('port').value.trim() || '8787';
-    let cmd = `curl -X ${method} "http://${host}:${port}${path}"`;
+    let cmd = `curl -X ${method} "http://${host}:${port}${path}"${headerCmd()}`;
     if (body) cmd += ` -H "Content-Type: application/json" -d "${body.replace(/"/g, '\\"')}"`;
     showCmd(cmd);
+  }
+
+  async function shutdownService() {
+    out('stop-result', '正在请求停止服务…');
+    try {
+      const d = await req('/api/v1/system/shutdown', { method: 'POST', timeout: 10000 });
+      out('stop-result', JSON.stringify(d, null, 2) +
+        '\n\n服务即将停止，页面随后会连不上；重新打开手机上的 MijiaApiApp 即可再次启动。');
+    } catch (e) {
+      out('stop-result', '停止失败：' + e.message +
+        '\n请确认顶部已填写正确的 API Key；也可直接在 App 界面或通知栏点“退出”。');
+    }
+  }
+  function genShutdownCurl() {
+    const host = document.getElementById('host').value.trim() || '<手机IP>';
+    const port = document.getElementById('port').value.trim() || '8787';
+    if (!apiKey()) {
+      out('stop-result', '请先填写 API Key；shutdown 接口强制要求 API Key。');
+      return;
+    }
+    showCmd(`curl -X POST "http://${host}:${port}/api/v1/system/shutdown"${headerCmd()}`);
   }
 
   function showCmd(cmd) {

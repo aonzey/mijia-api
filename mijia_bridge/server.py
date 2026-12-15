@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hmac
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, Callable, Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exception_handlers import http_exception_handler
@@ -31,7 +31,10 @@ from .routes import auth_routes, devices, raw, scenes, system
 PUBLIC_PATHS = {"/", "/api/v1/health", "/health", "/docs", "/redoc", "/openapi.json"}
 
 
-def create_app(config: ServerConfig) -> FastAPI:
+def create_app(
+    config: ServerConfig,
+    shutdown_hook: Optional[Callable[[], None]] = None,
+) -> FastAPI:
     bridge = MijiaBridge(config)
     bridge.login_manager = LoginManager(bridge)
 
@@ -51,6 +54,7 @@ def create_app(config: ServerConfig) -> FastAPI:
     )
     app.state.bridge = bridge
     app.state.config = config
+    app.state.shutdown_hook = shutdown_hook
 
     app.add_middleware(
         CORSMiddleware,

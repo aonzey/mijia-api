@@ -3,6 +3,7 @@ package com.mijiaapi.app
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -11,15 +12,18 @@ import android.os.IBinder
 import android.util.Log
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MijiaService : Service() {
 
     companion object {
         private const val TAG = "MijiaApiApp"
         private const val CHANNEL_ID = "mijiaapiapp"
+        const val ACTION_STOP = "com.mijiaapi.app.STOP"
     }
 
     private var worker: Thread? = null
+    private val stopping = AtomicBoolean(false)
 
     override fun onCreate() {
         super.onCreate()
@@ -27,6 +31,11 @@ class MijiaService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            requestShutdown()
+            return START_NOT_STICKY
+        }
+
         startForeground(1, buildNotification())
         if (worker?.isAlive != true) {
             worker = Thread {
@@ -37,6 +46,7 @@ class MijiaService : Service() {
                     val py = Python.getInstance()
                     val main = py.getModule("mijia_service.main")
                     main.callAttr("set_data_dir", applicationContext.filesDir.absolutePath)
+                    main.callAttr("set_shutdown_callback", StopBridge(this@MijiaService))
                     main.callAttr("run_server")
                 } catch (e: Exception) {
                     Log.e(TAG, "Python HTTP server stopped", e)
@@ -53,8 +63,43 @@ class MijiaService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        stopping.set(true)
         worker?.interrupt()
         super.onDestroy()
+    }
+
+    /** Called from the UI button, notification action, or Python shutdown API. */
+    fun requestShutdown() {
+        if (!stopping.compareAndSet(false, true)) return
+
+        try {
+            if (Python.isStarted()) {
+                Python.getInstance()
+                    .getModule("mijia_service.main")
+                    .callAttr("request_shutdown")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Python shutdown hook failed", e)
+        }
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "stopForeground failed", e)
+        }
+        stopSelf()
+    }
+
+    /** Java-facing bridge called by Python's request_shutdown(). */
+    inner class StopBridge(private val service: MijiaService) {
+        fun stopService() {
+            service.requestShutdown()
+        }
     }
 
     private fun createChannel() {
@@ -69,6 +114,23 @@ class MijiaService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        val flags =
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+
+        val openApp = PendingIntent.getActivity(
+            this,
+            2,
+            Intent(this, MainActivity::class.java),
+            flags
+        )
+        val stopIntent = PendingIntent.getService(
+            this,
+            3,
+            Intent(this, MijiaService::class.java).setAction(ACTION_STOP),
+            flags
+        )
+
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
@@ -78,7 +140,9 @@ class MijiaService : Service() {
         return builder
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("MijiaApiApp")
-            .setContentText("米家 HTTP API 正在 127.0.0.1:8787 运行")
+            .setContentText("HTTP API 运行中 · 点“退出”停止服务")
+            .setContentIntent(openApp)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "退出", stopIntent)
             .setOngoing(true)
             .build()
     }

@@ -55,7 +55,10 @@ python -m mijia_bridge serve --host 0.0.0.0 --port 8787 --api-key my-secret --no
 
 ## 3. 各平台安装
 
-> 最新构建产物发布在本分支对应的 GitHub Release：
+> **最新 Android 更新包（含停止服务 / 退出功能）**：
+> <https://github.com/aonzey/mijia-api/releases/tag/v1.1.0-android-exit-20261215>
+>
+> **全平台初始发布**（Windows / Linux / macOS / Android）：
 > <https://github.com/aonzey/mijia-api/releases/tag/v1.0.0-cross-platform-20261215>
 >
 > 所有资产均已通过 `python scripts/verify_artifacts.py` 校验，并附 `SHA256SUMS.txt`：
@@ -157,6 +160,14 @@ mijiaapiapp serve --host 0.0.0.0 --port 8787
 构建产物在 `dist/android/app-debug.apk`，直接 `adb install` 或用蓝牙/文件管理器安装。
 打开 App 后即在前台服务中运行 HTTP 服务；所有 Python 代码与依赖都打进 APK。
 
+停止服务有三种方式：
+
+1. App 界面点「停止服务 / 退出」；
+2. 状态栏常驻通知点「退出」Action；
+3. 设置 API Key 后，从 MacroDroid 等 App 调用 `POST /api/v1/system/shutdown`，并带 `X-API-Key` 请求头。
+
+停止后需重新打开 App 才会再次启动服务；APK 不配置开机自启。
+
 从源码重新构建（脚本自动下载 JDK 21 / Android SDK / Gradle，需 Java 与网络）：
 
 ```bash
@@ -215,6 +226,7 @@ curl http://127.0.0.1:8787/api/v1/auth/login/status
 | --- | --- | --- |
 | GET | `/api/v1/health` | 健康检查（公开，无需 API Key） |
 | GET | `/api/v1/config` | 查看当前配置（隐藏 API Key） |
+| POST | `/api/v1/system/shutdown` | 停止服务（**强制要求 API Key**） |
 | GET | `/api/v1/auth/status` | 认证状态 |
 | POST | `/api/v1/auth/login/start` | 发起扫码登录 |
 | GET | `/api/v1/auth/login/status` | 轮询登录结果 |
@@ -308,6 +320,53 @@ python -m mijia_bridge config
 python -m mijia_bridge config --save --api-key my-secret
 ```
 
+### 7.1 API Key 怎么设置与携带
+
+API Key 是可选的访问密钥；设置后，除 `/docs`、`/health` 等公开路径外，所有接口都必须携带它。
+
+**Android APK：**
+
+1. 打开 MijiaApiApp；
+2. 在「API Key」输入框里填入自定义密钥，例如 `my-secret`；
+3. 点「保存 API Key」；
+4. 点「停止服务 / 退出」，然后重新打开 App，使新配置生效。
+
+**桌面 / 服务器：**
+
+```bash
+# 命令行（最高优先级）
+python -m mijia_bridge serve --api-key my-secret
+
+# 环境变量
+MIJIA_APP_API_KEY=my-secret python -m mijia_bridge serve
+
+# 配置文件 <data_dir>/config.json
+{ "api_key": "my-secret" }
+```
+
+**调用时如何携带：**
+
+推荐用请求头：
+
+```bash
+curl -H "X-API-Key: my-secret" http://127.0.0.1:8787/api/v1/devices
+```
+
+也可以用查询参数（不如请求头安全，可能进入日志）：
+
+```bash
+curl "http://127.0.0.1:8787/api/v1/devices?api_key=my-secret"
+```
+
+MacroDroid 中在 HTTP 请求动作里添加 Header：
+
+```text
+Header name:  X-API-Key
+Header value: my-secret
+```
+
+`/api/v1/system/shutdown` 比较特殊：**即使其它接口没有启用 API Key，这个接口也强制要求已设置并携带 API Key**，防止局域网内任意应用关闭服务。
+
 ---
 
 ## 8. 安全建议
@@ -323,7 +382,7 @@ python -m mijia_bridge config --save --api-key my-secret
 
 ```bash
 python -m pip install -r requirements.txt httpx
-python scripts/smoke_test.py       # 22 项离线断言，不接触真实账号
+python scripts/smoke_test.py       # 25 项离线断言，不接触真实账号
 python -m compileall -q mijia_bridge vendor
 ```
 

@@ -104,7 +104,7 @@ class FakeAPI:
 _TMP = Path(tempfile.mkdtemp(prefix="mijia-app-test-"))
 
 
-def make_client(api_key: str | None = None, authenticated: bool = True):
+def make_client(api_key: str | None = None, authenticated: bool = True, shutdown_hook=None):
     # Always point at an isolated, non-existent auth file: tests must never
     # read or call the developer's real Mi account.
     env = {
@@ -113,7 +113,7 @@ def make_client(api_key: str | None = None, authenticated: bool = True):
         "MIJIA_APP_DATA_DIR": str(_TMP),
     }
     config = load_config(env=env)
-    app = create_app(config)
+    app = create_app(config, shutdown_hook=shutdown_hook)
     bridge = app.state.bridge
     fake = FakeAPI()
     if authenticated:
@@ -187,6 +187,30 @@ def main() -> None:
     check("correct api key passes guard", r.status_code == 401 and r.json()["error"]["code"] == "NOT_AUTHENTICATED", r.text)
     r = guarded.get("/api/v1/health")
     check("health is public with api key", r.status_code == 200, r.text)
+
+    # Shutdown endpoint must always require an API Key.
+    no_key, _ = make_client()
+    r = no_key.post("/api/v1/system/shutdown")
+    check(
+        "shutdown requires configured api key",
+        r.status_code == 401 and r.json()["error"]["code"] == "SHUTDOWN_API_KEY_REQUIRED",
+        r.text,
+    )
+
+    called: list[bool] = []
+    shutdown_client, _ = make_client(
+        api_key="secret", authenticated=False, shutdown_hook=lambda: called.append(True)
+    )
+    r = shutdown_client.post("/api/v1/system/shutdown")
+    check(
+        "shutdown rejects missing api key",
+        r.status_code == 401 and r.json()["error"]["code"] == "INVALID_API_KEY",
+        r.text,
+    )
+    r = shutdown_client.post("/api/v1/system/shutdown", headers={"X-API-Key": "secret"})
+    check("shutdown accepts X-API-Key", r.status_code == 200 and bool(called), r.text)
+    r = shutdown_client.post("/api/v1/system/shutdown?api_key=secret")
+    check("shutdown accepts query api_key", r.status_code == 200 and len(called) == 2, r.text)
 
     print("\nALL SMOKE TESTS PASSED")
 
