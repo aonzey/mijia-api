@@ -12,6 +12,8 @@ import android.os.IBinder
 import android.util.Log
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
+import org.json.JSONObject
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MijiaService : Service() {
@@ -46,6 +48,7 @@ class MijiaService : Service() {
                     val py = Python.getInstance()
                     val main = py.getModule("mijia_service.main")
                     main.callAttr("set_data_dir", applicationContext.filesDir.absolutePath)
+                    main.callAttr("set_api_key", readDecryptedApiKey())
                     main.callAttr("set_shutdown_callback", StopBridge(this@MijiaService))
                     main.callAttr("run_server")
                 } catch (e: Exception) {
@@ -61,6 +64,28 @@ class MijiaService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    /** Decrypt the Keystore-backed API key so Python gets plaintext in memory. */
+    private fun readDecryptedApiKey(): String {
+        return try {
+            val file = File(applicationContext.filesDir, "config.json")
+            if (!file.exists()) return ""
+            val obj = JSONObject(file.readText())
+            val stored = obj.optString("api_key", "")
+            if (stored.isEmpty()) return ""
+            if (!ApiKeyCrypto.isEncrypted(stored)) {
+                // Migrate a legacy plaintext key to encrypted storage at rest.
+                obj.put("api_key", ApiKeyCrypto.encrypt(stored))
+                file.writeText(obj.toString(2))
+                Log.i(TAG, "Migrated legacy API key to Keystore-encrypted storage")
+                return stored
+            }
+            ApiKeyCrypto.decrypt(stored)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to read API key, starting without one", e)
+            ""
+        }
+    }
 
     override fun onDestroy() {
         stopping.set(true)

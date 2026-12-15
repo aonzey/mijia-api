@@ -9,12 +9,26 @@ _DATA_DIR: Optional[str] = None
 _SERVER: Any = None
 _SHUTDOWN_CALLBACK: Any = None
 _SHUTTING_DOWN = False
+_API_KEY: Optional[str] = None
+_API_KEY_SET = False
 
 
 def set_data_dir(path: str) -> None:
     """Called from Kotlin with the app-private writable directory."""
     global _DATA_DIR
     _DATA_DIR = path
+
+
+def set_api_key(key: str) -> None:
+    """Receive the Keystore-decrypted API key from Kotlin, in memory only.
+
+    config.json stores an encrypted blob, so load_config() would otherwise
+    treat the ciphertext as the key. This override keeps the plaintext out of
+    any file and out of the process environment.
+    """
+    global _API_KEY, _API_KEY_SET
+    _API_KEY = key if key else None
+    _API_KEY_SET = True
 
 
 def set_shutdown_callback(callback: Any) -> None:
@@ -71,6 +85,10 @@ def run_server() -> None:
     import uvicorn
 
     config = load_config(config_file=os.path.join(data_dir, "config.json"))
+    if _API_KEY_SET:
+        # Kotlin decrypted the Keystore-backed blob and passed the plaintext
+        # in memory; override whatever load_config read from the encrypted file.
+        config.api_key = _API_KEY
     app = create_app(config, shutdown_hook=request_shutdown)
     server_config = uvicorn.Config(
         app,
