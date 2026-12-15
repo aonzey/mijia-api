@@ -81,6 +81,7 @@ def run_server() -> None:
         sys.path.insert(0, python_root)
 
     from mijia_bridge.config import load_config
+    from mijia_bridge.logconfig import plain_log_config
     from mijia_bridge.server import create_app
     import uvicorn
 
@@ -96,6 +97,7 @@ def run_server() -> None:
         port=config.port,
         log_level=config.log_level.lower(),
         access_log=False,
+        log_config=plain_log_config(),  # plain text: no ANSI escapes
     )
     _SERVER = uvicorn.Server(server_config)
     try:

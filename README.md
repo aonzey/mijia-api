@@ -313,6 +313,8 @@ curl -H "X-API-Key: my-secret" http://127.0.0.1:8787/api/v1/devices
 
 3. 命令行参数：`--host --port --auth-path --data-dir --api-key --cors --log-level`
 
+> 服务日志统一输出为**纯文本**（已关闭 ANSI 颜色转义），在 Windows CMD / PowerShell 等控制台中不会出现 `←[32mINFO←[0m` 之类的乱码。
+
 查看/保存配置：
 
 ```bash

@@ -12,6 +12,7 @@ import uvicorn
 
 from . import __version__
 from .config import ServerConfig, load_config, platform_name
+from .logconfig import plain_log_config
 from .server import create_app
 
 COMMANDS = {"serve", "login", "service", "config", "version"}
@@ -116,6 +117,7 @@ def cmd_serve(args: argparse.Namespace) -> None:
         port=config.port,
         log_level=config.log_level.lower(),
         access_log=True,
+        log_config=plain_log_config(),  # plain text: no ANSI escapes on Windows CMD
     )
     server = uvicorn.Server(server_config)
     server_holder["server"] = server
